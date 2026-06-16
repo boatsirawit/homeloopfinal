@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Homeloop LIVE · Admin Dashboard</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Leaflet -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-2: #1c2330;
+    --border: #2a3140;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, .15);
+    --crit: #ef4444;
+    --warn: #f59e0b;
+    --safe: #22c55e;
+    --crit-soft: rgba(239, 68, 68, .12);
+    --warn-soft: rgba(245, 158, 11, .12);
+    --safe-soft: rgba(34, 197, 94, .12);
+    --radius: 14px;
+    --shadow: 0 4px 24px rgba(0,0,0,.35);
+    --sidebar-w: 250px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans Thai', 'Inter', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- SIDEBAR ---------- */
+  .sidebar {
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 20;
+    transition: transform .25s ease;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 22px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand .logo {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 18px; color: #fff;
+    box-shadow: 0 0 18px rgba(59,130,246,.5);
+  }
+  .brand .title { font-size: 16px; font-weight: 700; letter-spacing: .3px; }
+  .brand .sub { font-size: 11px; color: var(--safe); display: flex; align-items: center; gap: 5px; }
+  .brand .sub .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--safe); animation: pulse 1.6s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1; transform:scale(1);} 50%{opacity:.4; transform:scale(.8);} }
+
+  .nav { flex: 1; padding: 14px 12px; overflow-y: auto; }
+  .nav-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); padding: 14px 12px 8px; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px; font-weight: 500;
+    transition: all .15s ease;
+    user-select: none;
+  }
+  .nav-item:hover { background: var(--surface-2); color: var(--text); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-item .ico { width: 20px; text-align: center; font-size: 16px; }
+  .nav-item .badge { margin-left: auto; background: var(--crit); color:#fff; font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight:700; }
+
+  .sidebar-footer { padding: 12px; border-top: 1px solid var(--border); }
+
+  /* ---------- MAIN ---------- */
+  .main {
+    flex: 1;
+    margin-left: var(--sidebar-w);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .topbar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px 28px;
+    background: rgba(13,17,23,.7);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .topbar h1 { font-size: 19px; font-weight: 700; }
+  .topbar .meta { font-size: 12px; color: var(--text-dim); }
+  .topbar .spacer { flex: 1; }
+  .hamburger { display:none; background:none; border:none; color:var(--text); font-size:22px; cursor:pointer; }
+  .search {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 14px; border-radius: 10px; width: 230px; font-size: 13px; font-family: inherit;
+  }
+  .search::placeholder { color: var(--text-dim); }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg,#f59e0b,#ef4444); display:grid; place-items:center; font-weight:700; color:#fff; font-size:14px; }
+
+  .content { padding: 28px; flex: 1; }
+
+  /* ---------- KPI CARDS ---------- */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+    margin-bottom: 26px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .kpi:hover { transform: translateY(-3px); border-color: var(--accent); }
+  .kpi::after { content:''; position:absolute; right:-20px; top:-20px; width:90px; height:90px; border-radius:50%; opacity:.08; background: currentColor; }
+  .kpi .label { font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
+  .kpi .value { font-size: 30px; font-weight: 700; letter-spacing: -.5px; }
+  .kpi .delta { font-size: 12px; margin-top: 8px; display:flex; align-items:center; gap:5px; }
+  .kpi.total { color: var(--accent); }
+  .kpi.crit  { color: var(--crit); }
+  .kpi.warn  { color: var(--warn); }
+  .kpi.safe  { color: var(--safe); }
+  .delta.up { color: var(--crit); }
+  .delta.flat { color: var(--text-dim); }
+  .delta.good { color: var(--safe); }
+
+  /* ---------- PANELS ---------- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 22px;
+  }
+  .panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom: 16px; }
+  .panel-head h2 { font-size: 15px; font-weight: 700; }
+  .panel-head .hint { font-size: 12px; color: var(--text-dim); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 22px; }
+  @media (max-width: 1000px){ .grid-2,.grid-3 { grid-template-columns: 1fr; } }
+
+  .chart-wrap { position: relative; height: 300px; }
+  .chart-wrap.sm { height: 240px; }
+
+  #map { height: 420px; border-radius: 10px; overflow:hidden; }
+
+  /* ---------- TABLE ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th { text-align: left; color: var(--text-dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing:.5px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 13px 12px; border-bottom: 1px solid var(--border); }
+  tbody tr:hover { background: var(--surface-2); }
+  tbody tr:last-child td { border-bottom: none; }
+  .rank { width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); display:inline-grid; place-items:center; font-weight:700; font-size:13px; }
+  .tag { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; }
+  .tag.crit { color: var(--crit); background: var(--crit-soft); }
+  .tag.warn { color: var(--warn); background: var(--warn-soft); }
+  .tag.safe { color: var(--safe); background: var(--safe-soft); }
+  .mini-trend { display:inline-flex; gap:2px; align-items:flex-end; height:22px; }
+  .mini-trend span { width:4px; background: var(--accent); border-radius:2px; opacity:.7; }
+
+  /* ---------- TABS / VIEWS ---------- */
+  .view { display: none; animation: fade .25s ease; }
+  .view.active { display: block; }
+  @keyframes fade { from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+
+  /* ---------- SETTINGS ---------- */
+  .setting-row { display:flex; align-items:center; justify-content:space-between; padding:16px 0; border-bottom:1px solid var(--border); }
+  .setting-row:last-child { border-bottom:none; }
+  .setting-row .info h3 { font-size:14px; font-weight:600; }
+  .setting-row .info p { font-size:12px; color:var(--text-dim); margin-top:3px; }
+  .switch { position:relative; width:46px; height:26px; }
+  .switch input { display:none; }
+  .slider { position:absolute; inset:0; background:var(--surface-2); border:1px solid var(--border); border-radius:30px; cursor:pointer; transition:.2s; }
+  .slider::before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .switch input:checked + .slider { background: var(--accent); border-color:var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+  .select, .text-input {
+    background: var(--surface-2); border:1px solid var(--border); color:var(--text);
+    padding:9px 12px; border-radius:9px; font-family:inherit; font-size:13px; min-width:170px;
+  }
+  .btn { background: var(--accent); color:#fff; border:none; padding:10px 18px; border-radius:9px; font-weight:600; cursor:pointer; font-family:inherit; font-size:13px; transition:.15s; }
+  .btn:hover { filter:brightness(1.1); }
+  .btn.ghost { background: var(--surface-2); border:1px solid var(--border); color:var(--text); }
+
+  /* legend chips */
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--text-dim); }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .legend .sw { width:11px; height:11px; border-radius:3px; }
+
+  /* ---------- RESPONSIVE ---------- */
+  .overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:15; }
+  @media (max-width: 880px){
+    .sidebar { transform: translateX(-100%); }
+    .sidebar.open { transform: translateX(0); }
+    .main { margin-left: 0; }
+    .hamburger { display:block; }
+    .search { display:none; }
+    .overlay.show { display:block; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ SIDEBAR ============ -->
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="logo">H</div>
+    <div>
+      <div class="title">Homeloop</div>
+      <div class="sub"><span class="dot"></span> LIVE · Admin</div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <div class="nav-label">เมนูหลัก</div>
+    <div class="nav-item active" data-view="overview"><span class="ico">🗺️</span> ภาพรวม</div>
+    <div class="nav-item" data-view="map"><span class="ico">📍</span> แผนที่</div>
+    <div class="nav-item" data-view="stats"><span class="ico">📊</span> สถิติ &amp; กราฟ</div>
+    <div class="nav-item" data-view="data"><span class="ico">🗂️</span> ข้อมูลเขต</div>
+    <div class="nav-item" data-view="alerts"><span class="ico">🔔</span> แจ้งเตือน <span class="badge">12</span></div>
+    <div class="nav-item" data-view="gallery"><span class="ico">🖼️</span> รูปภาพ</div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="nav-item" data-view="settings"><span class="ico">⚙️</span> ตั้งค่า</div>
+  </div>
+</aside>
+
+<div class="overlay" id="overlay"></div>
+
+<!-- ============ MAIN ============ -->
+<div class="main">
+  <header class="topbar">
+    <button class="hamburger" id="hamburger">☰</button>
+    <div>
+      <h1 id="pageTitle">ภาพรวม</h1>
+      <div class="meta">กรุงเทพมหานคร · อัปเดต 5 นาทีที่แล้ว</div>
+    </div>
+    <div class="spacer"></div>
+    <input class="search" placeholder="🔍 ค้นหาเขต..." />
+    <div class="avatar">AD</div>
+  </header>
+
+  <div class="content">
+
+    <!-- ===== VIEW: OVERVIEW ===== -->
+    <section class="view active" id="view-overview">
+      <div class="kpi-grid">
+        <div class="kpi total">
+          <div class="label">คนไร้บ้านทั้งหมด</div>
+          <div class="value">24,318</div>
+          <div class="delta up">▲ 3.2% จากเดือนที่แล้ว</div>
+        </div>
+        <div class="kpi crit">
+          <div class="label">เขตวิกฤต</div>
+          <div class="value">12</div>
+          <div class="delta up">▲ 2 เขตใหม่</div>
+        </div>
+        <div class="kpi warn">
+          <div class="label">เขตเฝ้าระวัง</div>
+          <div class="value">31</div>
+          <div class="delta flat">● คงที่</div>
+        </div>
+        <div class="kpi safe">
+          <div class="label">เขตปลอดภัย</div>
+          <div class="value">7</div>
+          <div class="delta good">✓ Stable</div>
+        </div>
+      </div>
+<!-- สถิติรวม -->
+<div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>แนวโน้มจำนวนคนไร้บ้าน (12 เดือน)</h2></div>
+          <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>สัดส่วนตามสถานะเขต</h2></div>
+          <div class="chart-wrap"><canvas id="statusDonut"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>🏆 Top 5 เขตวิกฤต</h2>
+          <span class="hint">เรียงตามจำนวนคนไร้บ้าน</span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>เขต</th><th>จำนวน</th><th>เทรนด์</th><th>สถานะ</th></tr>
+          </thead>
+          <tbody id="topTable">
+          <tr>
+            <td>1</td>
+            <td>บางรัก</td>
+            <td>820</td>
+            <td>เพิ่มขึ้น</td>
+            <td>วิกฤต</td>
+          </tr>
+          </tbody>
+          <tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: MAP ===== -->
+    <section class="view" id="view-map">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>แผนที่ความหนาแน่น (Interactive)</h2>
+          <div class="legend">
+            <span><i class="sw" style="background:var(--crit)"></i> วิกฤต (&gt;500)</span>
+            <span><i class="sw" style="background:var(--warn)"></i> เฝ้าระวัง (200–500)</span>
+            <span><i class="sw" style="background:var(--safe)"></i> ปลอดภัย (&lt;200)</span>
+          </div>
+        </div>
+        <!-- Bangkok Map (Leaflet) -->
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<div id="map" style="width:100%;height:500px;border-radius:16px;"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([13.7563, 100.5018], 11);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// บางรัก
+L.marker([13.7249,100.5241])
+  .addTo(map)
+  .bindPopup('<b>บางรัก</b><br>คนไร้บ้าน: 1,280');
+
+// คลองเตย
+L.marker([13.7189,100.5600])
+  .addTo(map)
+  .bindPopup('<b>คลองเตย</b><br>คนไร้บ้าน: 1,190');
+
+// สาทร
+L.marker([13.7219,100.5266])
+  .addTo(map)
+  .bindPopup('<b>สาทร</b><br>คนไร้บ้าน: 1,120');
+
+// ดินแดง
+L.marker([13.7697,100.5520])
+  .addTo(map)
+  .bindPopup('<b>ดินแดง</b><br>คนไร้บ้าน: 1,050');
+
+// จตุจักร
+L.marker([13.8140,100.5580])
+  .addTo(map)
+  .bindPopup('<b>จตุจักร</b><br>คนไร้บ้าน: 980');
+</script>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: STATS (หน้าสถิติใหม่) ===== -->
+    <section class="view" id="view-stats">
+      <div class="grid-3">
+        <div class="panel">
+          <div class="panel-head"><h2>จำนวนรายเขต (Top 8)</h2></div>
+          <div class="chart-wrap sm"><canvas id="barDistrict"></canvas></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>การกระจายตามช่วงอายุ</h2></div>
+          <div class="chart-wrap sm"><canvas id="agePie"></canvas></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>เพศ</h2></div>
+          <div class="chart-wrap sm"><canvas id="genderDonut"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>เปรียบเทียบ เข้า–ออก ระบบช่วยเหลือ (รายเดือน)</h2></div>
+          <div class="chart-wrap"><canvas id="inflowChart"></canvas></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>ปัจจัยสาเหตุหลัก (Radar)</h2></div>
+          <div class="chart-wrap"><canvas id="causeRadar"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>การเติบโตสะสมรายเขต (Stacked)</h2>
+          <span class="hint">เปรียบเทียบ 6 เดือนล่าสุด</span>
+        </div>
+        <div class="chart-wrap"><canvas id="stackedChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: DATA ===== -->
+    <section class="view" id="view-data">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>ข้อมูลทุกเขต</h2>
+          <button class="btn ghost" onclick="exportCSV()">⬇️ Export CSV</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>เขต</th><th>จำนวน</th><th>เทรนด์</th><th>สถานะ</th></tr>
+          </thead>
+          <tbody id="fullTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: ALERTS ===== -->
+    <section class="view" id="view-alerts">
+      <div class="panel">
+        <div class="panel-head"><h2>🔔 การแจ้งเตือนล่าสุด</h2></div>
+        <div id="alertList"></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: GALLERY ===== -->
+    <section class="view" id="view-gallery">
+      <div class="panel">
+        <div class="panel-head"><h2>🖼️ รูปภาพในเเต่ละเขต</h2></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;">
+          <div style="aspect-ratio:4/3;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;color:var(--text-dim);">บางรัก</div>
+          <div style="aspect-ratio:4/3;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;color:var(--text-dim);">สาทร</div>
+          <div style="aspect-ratio:4/3;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;color:var(--text-dim);">คลองเตย</div>
+          <div style="aspect-ratio:4/3;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;color:var(--text-dim);">บึงกุ่ม</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: SETTINGS ===== -->
+    <section class="view" id="view-settings">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>การแสดงผล</h2></div>
+          <div class="setting-row">
+            <div class="info"><h3>โหมดมืด (Dark Mode)</h3><p>เปิดใช้งานธีมมืดสำหรับ dashboard</p></div>
+            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>ภาษา</h3><p>ภาษาที่แสดงในระบบ</p></div>
+            <select class="select"><option>ไทย</option><option>English</option></select>
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>ความถี่อัปเดตข้อมูล</h3><p>ดึงข้อมูลใหม่อัตโนมัติ</p></div>
+            <select class="select"><option>ทุก 5 นาที</option><option>ทุก 15 นาที</option><option>ทุก 1 ชั่วโมง</option></select>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>การแจ้งเตือน</h2></div>
+          <div class="setting-row">
+            <div class="info"><h3>แจ้งเตือนเขตวิกฤตใหม่</h3><p>ส่งแจ้งเตือนเมื่อมีเขตเข้าสู่ระดับวิกฤต</p></div>
+            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>สรุปรายวันทางอีเมล</h3><p>รับรายงานสรุปทุกเช้า 08:00</p></div>
+            <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>เกณฑ์แจ้งเตือน (คน)</h3><p>จำนวนขั้นต่ำที่ถือว่าวิกฤต</p></div>
+            <input class="text-input" type="number" value="500" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>บัญชีผู้ใช้</h2></div>
+          <div class="setting-row">
+            <div class="info"><h3>ชื่อผู้ดูแล</h3><p>แสดงในระบบ</p></div>
+            <input class="text-input" type="text" value="Admin" />
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>อีเมล</h3><p>สำหรับรับการแจ้งเตือน</p></div>
+            <input class="text-input" type="email" value="admin@homeloop.th" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>จัดการข้อมูล</h2></div>
+          <div class="setting-row">
+            <div class="info"><h3>ส่งออกข้อมูลทั้งหมด</h3><p>ดาวน์โหลดเป็นไฟล์ CSV</p></div>
+            <button class="btn ghost" onclick="exportCSV()">⬇️ Export</button>
+          </div>
+          <div class="setting-row">
+            <div class="info"><h3>บันทึกการตั้งค่า</h3><p>บันทึกการเปลี่ยนแปลงทั้งหมด</p></div>
+            <button class="btn">💾 บันทึก</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+/* ================= DATA ================= */
+const districts = [
+  { name:'บางรัก',    count:820, status:'crit' },
+  { name:'สาทร',     count:760, status:'crit' },
+  { name:'บึงกุ่ม',   count:710, status:'crit' },
+  { name:'คลองเตย',  count:680, status:'crit' },
+  { name:'ลาดพร้าว', count:640, status:'crit' },
+  { name:'ดินแดง',   count:480, status:'warn' },
+  { name:'ห้วยขวาง', count:430, status:'warn' },
+  { name:'พระโขนง',  count:390, status:'warn' },
+  { name:'จตุจักร',  count:310, status:'warn' },
+  { name:'บางนา',    count:180, status:'safe' },
+  { name:'ทวีวัฒนา', count:120, status:'safe' },
+];
+const statusTH = { crit:'วิกฤต', warn:'เฝ้าระวัง', safe:'ปลอดภัย' };
+const cssVar = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ================= TABLES ================= */
+function miniTrend(){
+  const bars = Array.from({length:6},()=>Math.round(8+Math.random()*14));
+  return `<span class="mini-trend">${bars.map(h=>`<span style="height:${h}px"></span>`).join('')}</span>`;
+}
+function tag(s){ return `<span class="tag ${s}">${statusTH[s]}</span>`; }
+
+function renderTables(){
+  document.getElementById('topTable').innerHTML = districts.slice(0,5).map((d,i)=>`
+    <tr><td><span class="rank">${i+1}</span></td><td>${d.name}</td>
+    <td><b>${d.count.toLocaleString()}</b></td><td>${miniTrend()}</td><td>${tag(d.status)}</td></tr>`).join('');
+  document.getElementById('fullTable').innerHTML = districts.map((d,i)=>`
+    <tr><td><span class="rank">${i+1}</span></td><td>${d.name}</td>
+    <td><b>${d.count.toLocaleString()}</b></td><td>${miniTrend()}</td><td>${tag(d.status)}</td></tr>`).join('');
+}
+
+/* ================= ALERTS ================= */
+function renderAlerts(){
+  const alerts = [
+    {t:'เขตบางรักเข้าสู่ระดับวิกฤต', d:'5 นาทีที่แล้ว', c:'crit'},
+    {t:'จำนวนคลองเตยเพิ่มขึ้น 6% ในสัปดาห์นี้', d:'1 ชม.ที่แล้ว', c:'warn'},
+    {t:'เขตบางนากลับสู่ระดับปลอดภัย', d:'3 ชม.ที่แล้ว', c:'safe'},
+    {t:'มี 2 เขตใหม่เข้าสู่ระดับวิกฤต', d:'วันนี้ 09:14', c:'crit'},
+  ];
+  document.getElementById('alertList').innerHTML = alerts.map(a=>`
+    <div style="display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--border)">
+      <span style="width:10px;height:10px;border-radius:50%;background:var(--${a.c})"></span>
+      <div><div style="font-weight:600;font-size:14px">${a.t}</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${a.d}</div></div></div>`).join('');
+}
+
+/* ================= CHARTS ================= */
+Chart.defaults.color = cssVar('--text-dim');
+Chart.defaults.font.family = "'IBM Plex Sans Thai','Inter',sans-serif";
+Chart.defaults.borderColor = cssVar('--border');
+
+const charts = {};
+function buildCharts(){
+  if(charts.built) return; // build once
+  charts.built = true;
+
+  const months = ['ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.'];
+
+  // Trend line
+  new Chart(document.getElementById('trendChart'), {
+    type: 'line',
+    data: {
+      labels: districts.map(d => d.name),
+      datasets: [{
+        label: 'จำนวนคนไร้บ้าน',
+        data: districts.map(d => d.count),
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59,130,246,0.15)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 5
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+
+  // Status donut
+  new Chart(statusDonut,{
+    type:'doughnut',
+    data:{ labels:['วิกฤต','เฝ้าระวัง','ปลอดภัย'], datasets:[{
+      data:[12,31,7], backgroundColor:[cssVar('--crit'),cssVar('--warn'),cssVar('--safe')], borderWidth:0
+    }]},
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'65%', plugins:{legend:{position:'bottom'}} }
+  });
+
+  // Bar district
+  const top8 = districts.slice(0,8);
+  new Chart(barDistrict,{
+    type:'bar',
+    data:{ labels:top8.map(d=>d.name), datasets:[{
+      data:top8.map(d=>d.count),
+      backgroundColor: top8.map(d=>cssVar('--'+d.status)), borderRadius:6
+    }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{ ticks:{ maxRotation:60, minRotation:45, font:{size:10} } } } }
+  });
+
+  // Age pie
+  new Chart(agePie,{
+    type:'pie',
+    data:{ labels:['<18','18–30','31–45','46–60','60+'], datasets:[{
+      data:[8,22,30,25,15], backgroundColor:['#60a5fa','#3b82f6','#8b5cf6','#f59e0b','#ef4444'], borderWidth:0
+    }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom',labels:{font:{size:10}}}} }
+  });
+
+  // Gender donut
+  new Chart(genderDonut,{
+    type:'doughnut',
+    data:{ labels:['ชาย','หญิง','อื่นๆ'], datasets:[{
+      data:[64,31,5], backgroundColor:['#3b82f6','#ec4899','#a78bfa'], borderWidth:0
+    }]},
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'60%', plugins:{legend:{position:'bottom'}} }
+  });
+
+  // Inflow / outflow grouped bar
+  new Chart(inflowChart,{
+    type:'bar',
+    data:{ labels:months.slice(6), datasets:[
+      { label:'เข้าระบบ', data:[120,140,160,135,150,170], backgroundColor:cssVar('--safe'), borderRadius:5 },
+      { label:'ออกจากระบบ', data:[90,100,95,110,105,120], backgroundColor:cssVar('--crit'), borderRadius:5 }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'top'}} }
+  });
+
+  // Cause radar
+  new Chart(causeRadar,{
+    type:'radar',
+    data:{ labels:['ว่างงาน','ปัญหาครอบครัว','สุขภาพจิต','หนี้สิน','ติดสารเสพติด','ภัยพิบัติ'],
+      datasets:[{ label:'สัดส่วนสาเหตุ (%)', data:[80,55,60,45,40,25],
+        backgroundColor:'rgba(59,130,246,.2)', borderColor:cssVar('--accent'), pointBackgroundColor:cssVar('--accent') }]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ r:{ angleLines:{color:cssVar('--border')}, grid:{color:cssVar('--border')}, pointLabels:{font:{size:11}} } } }
+  });
+
+  // Stacked area
+  new Chart(stackedChart,{
+    type:'line',
+    data:{ labels:months.slice(6), datasets:[
+      {label:'บางรัก', data:[700,720,750,770,800,820], backgroundColor:'rgba(239,68,68,.5)', borderColor:'#ef4444', fill:true, tension:.3},
+      {label:'สาทร', data:[650,670,690,710,740,760], backgroundColor:'rgba(245,158,11,.5)', borderColor:'#f59e0b', fill:true, tension:.3},
+      {label:'คลองเตย', data:[600,620,640,650,665,680], backgroundColor:'rgba(59,130,246,.5)', borderColor:'#3b82f6', fill:true, tension:.3}
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'top'}},
+      scales:{ y:{ stacked:true } } }
+  });
+}
+
+/* ================= MAP ================= */
+let mapInit=false;
+function buildMap(){
+  if(mapInit) return;
+  mapInit=true;
+  const map = L.map('map').setView([13.7563,100.5018],11);
+  L.tileLayer('[{s}.basemaps.cartocdn.com](https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png)',{
+    attribution:'© OpenStreetMap, © CARTO', maxZoom:19
+  }).addTo(map);
+  const pts = [
+    {n:'บางรัก',lat:13.728,lng:100.524,c:820,s:'crit'},
+    {n:'สาทร',lat:13.708,lng:100.530,c:760,s:'crit'},
+    {n:'คลองเตย',lat:13.708,lng:100.584,c:680,s:'crit'},
+    {n:'บึงกุ่ม',lat:13.785,lng:100.669,c:710,s:'crit'},
+    {n:'ลาดพร้าว',lat:13.802,lng:100.606,c:640,s:'crit'},
+    {n:'ดินแดง',lat:13.769,lng:100.553,c:480,s:'warn'},
+    {n:'บางนา',lat:13.668,lng:100.604,c:180,s:'safe'},
+  ];
+  const col = {crit:cssVar('--crit'),warn:cssVar('--warn'),safe:cssVar('--safe')};
+  pts.forEach(p=>{
+    L.circleMarker([p.lat,p.lng],{
+      radius:Math.max(8,p.c/40), color:col[p.s], fillColor:col[p.s], fillOpacity:.5, weight:2
+    }).addTo(map).bindPopup(`<b>${p.n}</b><br>${p.c} คน · ${statusTH[p.s]}`);
+  });
+}
+
+/* ================= NAVIGATION ================= */
+const titles = { overview:'ภาพรวม', map:'แผนที่', stats:'สถิติ & กราฟ', data:'ข้อมูลเขต', alerts:'แจ้งเตือน', gallery:'รูปภาพ', settings:'ตั้งค่า' };
+
+function go(view){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===view));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+view).classList.add('active');
+  document.getElementById('pageTitle').textContent = titles[view];
+
+  if(view==='overview' || view==='stats') buildCharts();
+  if(view==='map'){ buildMap(); setTimeout(()=>window.dispatchEvent(new Event('resize')),200); }
+  closeSidebar();
+}
+
+document.querySelectorAll('.nav-item').forEach(n=>{
+  n.addEventListener('click',()=>go(n.dataset.view));
+});
+
+/* ================= MOBILE SIDEBAR ================= */
+const sb=document.getElementById('sidebar'), ov=document.getElementById('overlay');
+function closeSidebar(){ sb.classList.remove('open'); ov.classList.remove('show'); }
+document.getElementById('hamburger').addEventListener('click',()=>{ sb.classList.add('open'); ov.classList.add('show'); });
+ov.addEventListener('click',closeSidebar);
+
+/* ================= EXPORT ================= */
+function exportCSV(){
+  let csv='เขต,จำนวน,สถานะ\n'+districts.map(d=>`${d.name},${d.count},${statusTH[d.status]}`).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='homeloop_data.csv'; a.click();
+}
+
+/* ================= INIT ================= */
+renderTables();
+renderAlerts();
+buildCharts();
+</script>
+</body>
+</html>
